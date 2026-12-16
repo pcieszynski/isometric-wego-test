@@ -1,0 +1,268 @@
+{
+  "schema_version": "1.0-iso",
+  "project": {
+    "codename": "sector-breach-wego-iso-mvp",
+    "title": "Sector Breach — Isometric 2D-Sprite Tactical WEGO Combat MVP",
+    "goal": "Build a standalone, playable 1-dungeon 2D-Sprite Isometric Simultaneous Turn-Based (WEGO) tactical combat prototype (Shadowrun Returns / Into the Breach visuals + Door Kickers / Frozen Synapse 5-second WEGO turns) to test isometric visual feel, readability, and controls in browser and landscape mobile.",
+    "target_platforms": [
+      "Desktop Web Browser (16:9)",
+      "Mobile Web Browser / Future Capacitor Android APK (Landscape 16:9)"
+    ],
+    "visual_direction": {
+      "camera_mode": "ISOMETRIC_2_TO_1_SPRITE_2D",
+      "reference_image_path": "docs/references/tactical_mockup_isometric_2d.jpg",
+      "agent_instruction": "IMPORTANT: Inspect docs/references/tactical_mockup_isometric_2d.jpg via read_file before generating assets or building the renderer. Match its exact 2:1 isometric angle, low cutaway foreground walls, tall back walls with warm braziers, dark obsidian-and-brass gothic techno-fantasy palette, standing 2D inked characters on elliptical glowing rings, floor-projected tactical paths/vision cones, and clean slate-and-brass HUD.",
+      "art_style": "Stylized 2D Hand-Inked Isometric Techno-Fantasy (dark carved obsidian stone corridors, brass bulkhead trim, glowing cyan floor runes, warm brazier light, crisp standing 2D characters blending gothic armored riflemen with Brother Wojtas's glowing cyan Aura Miecza greatsword)."
+    }
+  },
+  "tech_stack": {
+    "frontend": {
+      "framework": "React 19 + TypeScript + Vite",
+      "styling": "Tailwind CSS (flat dark-slate & brass translucent HUD panels, zero heavy backdrop-blur over canvas)",
+      "renderer": "PixiJS 8 (WebGL 2D GPU-accelerated isometric tilemap, depth-sorted standing sprites, floor-projected raycast vision cones, isometric waypoint curves, torso-height bullet tracers, muzzle flashes, glowing cyan cleave arcs, and particles)",
+      "state_management": "Lightweight React state + immutable simulation snapshots",
+      "future_mobile_wrapper": "Capacitor 7 (locked landscape + sticky immersive fullscreen)"
+    },
+    "simulation_architecture": {
+      "golden_isometric_rule": "ALL simulation math (A* pathfinding, wall collision, 2D DDA line-of-sight raycasts, half-cover checks, weapon ranges, vision cone angles, melee lunges) runs in pure flat 2D logical tile coordinates (tx, ty). ONLY the PixiJS renderer and pointer hit-tester apply the 2:1 isometric projection!",
+      "engine_module": "src/sim/wegoEngine.ts — pure, stateless, deterministic engine with ZERO React/PixiJS/DOM dependencies and a seeded PRNG (mulberry32).",
+      "why_pure_engine": [
+        "Instant live browser MVP with zero backend setup required while comparing isometric vs top-down feel.",
+        "100% deterministic TurnReplay JSON output for future Spring Boot + Neon Postgres + Cloud Run async multiplayer (zero ping/lag sensitivity).",
+        "Supports headless 100x+ Monte Carlo bot balance simulations."
+      ]
+    },
+    "isometric_projection_math": {
+      "tile_width_px": 84,
+      "tile_height_px": 42,
+      "tile_to_iso": {
+        "screenX": "(tx - ty) * (ISO_W / 2)",
+        "screenY": "(tx + ty) * (ISO_H / 2)"
+      },
+      "iso_to_tile": {
+        "tx": "(screenX / (ISO_W / 2) + screenY / (ISO_H / 2)) / 2",
+        "ty": "(screenY / (ISO_H / 2) - screenX / (ISO_W / 2)) / 2"
+      },
+      "depth_sorting": "Enable sortableChildren = true on the main world container. Assign zIndex = Math.round((tx + ty) * 100) + layerOffset where floor = -10000, floor_overlays (rings/paths/cones/decals) = -5000, units & cover & walls = Math.round((tx + ty) * 100), torso_vfx (tracers/cleaves/explosions) = Math.round((tx + ty) * 100) + 50, floating_text = +20000.",
+      "wall_cutaway_rule": "CRITICAL for readability: Walls on the North-West / North-East back sides of a room render at FULL height (with optional glowing wall braziers). Walls on the South-West / South-East foreground edges of a room render as LOW CUTAWAY walls (~30% height, like in docs/references/tactical_mockup_isometric_2d.jpg) so units and cover tiles are NEVER hidden behind tall foreground walls!",
+      "unit_sprite_anchoring": "Standing isometric character sprites use anchor (0.5, 0.86) so their boots stand centered inside their 2:1 elliptical ground ring at tileToIso(u.x, u.y). Project ranged bullet tracers from (sx, sy - 28) to (targetSx, targetSy - 28) so shots fly cleanly at rifle/chest height."
+    }
+  },
+  "game_loop": {
+    "structure": "Each raid lasts up to 4 turns (expandable to 6). Each turn represents exactly 5.0 seconds of simultaneous real-time action simulated at 20 Hz (100 deterministic ticks, dt = 0.05s).",
+    "phases": [
+      {
+        "phase": "1_PLANNING",
+        "description": "Game is paused. Player inspects the isometric dungeon and enemy positions, then plots plans for all living squad members.",
+        "controls_mobile_and_desktop": [
+          "Select soldier by clicking/tapping their standing sprite OR their squad card in the top-left panel.",
+          "Draw/tap movement path: click/tap floor tiles (converted via isoToTile) or drag along floor tiles to set up to 4 waypoints (auto-routed via grid A* and drawn as crisp glowing isometric lines flat on the floor plane).",
+          "Set facing / Overwatch cone: drag the directional aim handle on the floor plane at the final waypoint.",
+          "Start Delay toggle (0s / 1s / 2s): synchronize multi-door breaches cleanly without fiddly mobile timeline dragging.",
+          "Pick 1 Stance (ADVANCE, SPRINT, OVERWATCH, HOLD_COVER) and optionally arm 1 Class Skill (FRAG_GRENADE, BLADE_CLEAVE, SUPPRESSIVE_BURST, MED_STIM)."
+        ],
+        "visual_feedback": "Color-coded elliptical ground rings, isometric floor-projected waypoint lines with node circles, translucent raycast vision cones projected onto the isometric floor and clipped against walls, crisp cover shield icons next to HALF_COVER barricades, and cyan melee cleave preview arc for Brother Wojtas."
+      },
+      {
+        "phase": "2_EXECUTE_AND_SIMULATE",
+        "description": "Player clicks 'EXECUTE PLAN'. Enemy AI generates its 5-second plan. Pure deterministic engine simulates ticks 0..100 (~2 ms) in flat logical tile space and outputs a TurnReplay JSON."
+      },
+      {
+        "phase": "3_PLAYBACK",
+        "description": "PixiJS interpolates the 20 Hz replay smoothly at 60 FPS in isometric space: directional sprite flipping (front-right/front-left/back-right/back-left), stride bob + boot dust, chest-height glowing bullet tracers & muzzle flashes, Brother Wojtas's cyan lunge dash + sweeping crescent cleave arc, grenade parabolic arcs + isometric blast ovals, cover-block shield flashes, floating damage popups, and subtle screen shake.",
+        "playback_controls": [
+          "0.0s -> 5.0s progress bar with Play/Pause",
+          "1.0x Normal / 0.5x Slow-Mo toggle",
+          "Replay Last Turn button"
+        ]
+      },
+      {
+        "phase": "4_TURN_TRANSITION_OR_END",
+        "description": "At t = 5.0s, surviving units remain at their end coordinates and HP. Cooldowns tick down by 1. Eliminate all hostiles -> VICTORY screen; squad wiped or Turn 4 ends with hostiles alive -> DEFEAT screen; otherwise enter 1_PLANNING for Turn N+1."
+      }
+    ]
+  },
+  "combat_mechanics": {
+    "arena_grid": {
+      "width_tiles": 20,
+      "height_tiles": 14,
+      "tile_types": {
+        "FLOOR": { "walkable": true, "blocks_los": false, "cover_bonus": 0 },
+        "WALL_BACK": { "walkable": false, "blocks_los": true, "cover_bonus": 0, "visual": "Tall obsidian-and-brass isometric wall block (north/back edges & interior dividers)" },
+        "WALL_CUTAWAY": { "walkable": false, "blocks_los": true, "cover_bonus": 0, "visual": "Low 30%-height cutaway isometric wall (south/foreground edges so units stay 100% visible)" },
+        "HALF_COVER": { "walkable": false, "blocks_los": false, "cover_bonus": 0.45, "visual": "Waist-high stone barricade block with floating white cover shield icon when units take cover behind it" },
+        "DOOR_CLOSED": { "walkable": true, "blocks_los": true, "open_time_sec": 0.4, "visual": "Brass-framed blast doorway; auto-breached on contact" }
+      }
+    },
+    "stances": {
+      "ADVANCE": { "speed_mult": 1.0, "reaction_sec": 0.35, "accuracy_mult": 0.9 },
+      "SPRINT": { "speed_mult": 1.55, "reaction_sec": 0.70, "accuracy_mult": 0.55 },
+      "OVERWATCH": { "speed_mult": 0.55, "reaction_sec": 0.18, "accuracy_mult": 1.15, "cone_bonus_deg": 15 },
+      "HOLD_COVER": { "speed_mult": 0.0, "reaction_sec": 0.25, "accuracy_mult": 1.05, "extra_cover_dr": 0.15 }
+    },
+    "line_of_sight_and_auto_engagement": {
+      "vision_raycast": "2D DDA tile raycast in flat (tx, ty) space; blocked by WALL_BACK, WALL_CUTAWAY, and DOOR_CLOSED.",
+      "engagement_rule": "Units automatically engage visible enemies inside their facing cone and weapon range after reaction_sec.",
+      "suppression": "Sustained fire builds Suppression (0..100); >= 50 slows movement by 30% and reduces accuracy by 25% for 1.5s.",
+      "melee_rules": {
+        "lunge_range_tiles": 2.6,
+        "lunge_speed_mult": 2.4,
+        "ignores_half_cover": true,
+        "cleave_arc_deg": 120
+      }
+    },
+    "deterministic_replay_contract": {
+      "TurnPlan": {
+        "unit_orders": [
+          {
+            "unitId": "string",
+            "delaySec": "0 | 1 | 2",
+            "stance": "ADVANCE | SPRINT | OVERWATCH | HOLD_COVER",
+            "waypoints": [{ "x": "number", "y": "number" }],
+            "aimAngleRad": "number | null",
+            "skillOrder": {
+              "skillCode": "FRAG_GRENADE | BLADE_CLEAVE | SUPPRESSIVE_BURST | MED_STIM | null",
+              "triggerAtWaypointIdx": "number",
+              "targetX": "number",
+              "targetY": "number"
+            }
+          }
+        ]
+      },
+      "TurnReplay": {
+        "turnNumber": "number",
+        "seed": "number",
+        "tickRateHz": 20,
+        "totalTicks": 100,
+        "frames": "101 tick snapshots in logical (x, y, rot) space + hp, alive, suppressed, inCover, state",
+        "events": "Timestamped combat events (SHOT, HIT, MISS, COVER_BLOCK, MELEE_CLEAVE, GRENADE_THROW, EXPLOSION, HEAL, DOOR_OPEN, UNIT_DOWN)"
+      }
+    }
+  },
+  "units_and_classes": {
+    "player_squad": [
+      {
+        "code": "vanguard_rifle",
+        "name": "Sgt. Kaelen",
+        "role": "Vanguard Rifle",
+        "color": "#f59e0b",
+        "hp": 110,
+        "armor": 15,
+        "moveTilesPerSec": 2.5,
+        "weapon": { "type": "RANGED", "rangeTiles": 8.0, "coneHalfDeg": 36, "damage": 18, "fireIntervalSec": 0.45, "baseHitChance": 0.78 },
+        "skill": { "code": "FRAG_GRENADE", "name": "Frag Grenade", "cooldownTurns": 2, "radiusTiles": 2.2, "damage": 55, "ignoresCover": true, "fuseSec": 1.0 }
+      },
+      {
+        "code": "sentinel_blade",
+        "name": "Brother Wojtas",
+        "role": "Sentinel Blade (Aura Miecza)",
+        "color": "#38bdf8",
+        "hp": 135,
+        "armor": 25,
+        "moveTilesPerSec": 3.1,
+        "weapon": { "type": "MELEE", "rangeTiles": 2.6, "coneHalfDeg": 65, "damage": 42, "fireIntervalSec": 0.75, "baseHitChance": 0.95 },
+        "skill": { "code": "BLADE_CLEAVE", "name": "Aura Cleave", "cooldownTurns": 1, "dashTiles": 3.2, "arcDeg": 130, "damage": 68, "ignoresCover": true, "vfxColor": "#38bdf8" }
+      },
+      {
+        "code": "apothecary_medic",
+        "name": "Medic Jarek",
+        "role": "Apothecary Medic",
+        "color": "#2dd4bf",
+        "hp": 100,
+        "armor": 12,
+        "moveTilesPerSec": 2.6,
+        "weapon": { "type": "RANGED", "rangeTiles": 6.5, "coneHalfDeg": 42, "damage": 13, "fireIntervalSec": 0.35, "baseHitChance": 0.74 },
+        "skill": { "code": "MED_STIM", "name": "Med-Stim Pulse", "cooldownTurns": 2, "radiusTiles": 3.0, "healAmount": 45, "clearsSuppression": true }
+      },
+      {
+        "code": "recon_rifle",
+        "name": "Pvt. Thorne",
+        "role": "Recon Rifle",
+        "color": "#22c55e",
+        "hp": 90,
+        "armor": 10,
+        "moveTilesPerSec": 2.7,
+        "weapon": { "type": "RANGED", "rangeTiles": 10.5, "coneHalfDeg": 28, "damage": 32, "fireIntervalSec": 0.95, "baseHitChance": 0.88 },
+        "skill": { "code": "SUPPRESSIVE_BURST", "name": "Pinning Fire", "cooldownTurns": 1, "durationSec": 2.0, "suppressionAdd": 75, "damagePerShot": 14 }
+      }
+    ],
+    "enemy_archetypes": [
+      {
+        "code": "corrupted_trooper",
+        "name": "Void Trooper",
+        "color": "#ef4444",
+        "hp": 85,
+        "armor": 10,
+        "moveTilesPerSec": 2.3,
+        "weapon": { "type": "RANGED", "rangeTiles": 7.5, "coneHalfDeg": 38, "damage": 16, "fireIntervalSec": 0.55, "baseHitChance": 0.70 },
+        "ai_behavior": "Takes HALF_COVER behind barricades and sets OVERWATCH toward the main corridor."
+      },
+      {
+        "code": "iron_reaver",
+        "name": "Crimson Reaver",
+        "color": "#f43f5e",
+        "hp": 115,
+        "armor": 20,
+        "moveTilesPerSec": 2.9,
+        "weapon": { "type": "MELEE", "rangeTiles": 2.2, "coneHalfDeg": 60, "damage": 34, "fireIntervalSec": 0.80, "baseHitChance": 0.90 },
+        "ai_behavior": "Waits behind flank cover then charges the nearest exposed player unit."
+      },
+      {
+        "code": "sector_warden",
+        "name": "Citadel Warden",
+        "color": "#dc2626",
+        "hp": 165,
+        "armor": 28,
+        "moveTilesPerSec": 2.0,
+        "weapon": { "type": "RANGED", "rangeTiles": 9.0, "coneHalfDeg": 45, "damage": 22, "fireIntervalSec": 0.45, "baseHitChance": 0.76 },
+        "ai_behavior": "Anchors the inner upper-right sanctum chamber behind stone cover."
+      }
+    ]
+  },
+  "mvp_dungeon_map": {
+    "name": "Obsidian Citadel Corridor — Sector 04 (Isometric)",
+    "layout_design": "A 20x14 isometric temple-ship hall matching docs/references/tactical_mockup_isometric_2d.jpg: South-West entry hall with brass floor trim and glowing cyan runes, central choke point framed by waist-high stone barricades (HALF_COVER) and an angled doorway, a side bypass hall, and the North-East inner chamber guarded by 2 Crimson Void Troopers, 1 Crimson Reaver, and 1 Citadel Warden."
+  },
+  "sprites_and_assets_needed": {
+    "asset_rules": {
+      "format": "Transparent PNGs (zero white backgrounds) for all isometric sprites & props.",
+      "directional_trick": "Use 2-pose mirrored sprites per unit: (1) front-right 3/4 isometric (mirror horizontally for front-left) and (2) back-right 3/4 isometric (mirror horizontally for back-left). That gives all 4 isometric directions cleanly with half the generation work! (MVP can even boot with just front-right mirrored horizontally first, then add back-right.)",
+      "size_budget": "Keep total MVP assets under ~2.5 MB for fast load and 60 FPS mobile WebGL."
+    },
+    "isometric_environment_assets": [
+      { "file": "public/sprites/iso/floor_obsidian.png", "size": "128x64", "prompt_hint": "2:1 isometric diamond floor tile on transparent background, dark carved obsidian temple-ship stone slab with subtle cracks and muted brass trim, crisp stylized 2D ink illustration." },
+      { "file": "public/sprites/iso/wall_back.png", "size": "128x160", "prompt_hint": "2:1 isometric tall gothic sci-fi obsidian stone wall block with brass pillar trim on transparent background, stylized 2D ink game tile matching Shadowrun Returns / Into the Breach." },
+      { "file": "public/sprites/iso/wall_cutaway.png", "size": "128x96", "prompt_hint": "2:1 isometric low cutaway obsidian wall segment (30% height) with flat dark beveled top and brass trim on transparent background, stylized 2D ink game tile." },
+      { "file": "public/sprites/iso/cover_barricade.png", "size": "128x96", "prompt_hint": "2:1 isometric waist-high carved stone tactical cover barricade block with battle chips on transparent background, stylized 2D ink game prop." },
+      { "file": "public/sprites/iso/brazier_torch.png", "size": "64x96", "prompt_hint": "2:1 isometric gothic brass wall sconce brazier with glowing warm orange flame on transparent background, stylized 2D ink game prop." }
+    ],
+    "isometric_unit_sprites_192x192": [
+      { "file": "public/sprites/iso/units/vanguard_rifle_fr.png", "size": "192x192", "prompt_hint": "2:1 isometric 2D game character sprite on transparent background, full-body gothic dark-steel armored rifle trooper standing 3/4 facing front-right aiming an assault rifle, amber trim, bold dark ink outlines, Shadowrun / Banner Saga 2D style." },
+      { "file": "public/sprites/iso/units/sentinel_blade_fr.png", "size": "192x192", "prompt_hint": "2:1 isometric 2D game character sprite on transparent background, full-body badass bald bearded heavy techno-fantasy paladin (short black jawline beard, moustache) in dark steel-and-brass power armor facing front-right wielding a huge glowing cyan-blue energy greatsword, bold dark ink outlines." },
+      { "file": "public/sprites/iso/units/apothecary_medic_fr.png", "size": "192x192", "prompt_hint": "2:1 isometric 2D game character sprite on transparent background, full-body teal-hooded sci-fi field medic facing front-right holding compact SMG with medical pack, bold dark ink outlines." },
+      { "file": "public/sprites/iso/units/recon_rifle_fr.png", "size": "192x192", "prompt_hint": "2:1 isometric 2D game character sprite on transparent background, full-body sleek dark-armored sci-fi marksman facing front-right aiming a sniper rifle with emerald scope, bold dark ink outlines." },
+      { "file": "public/sprites/iso/units/corrupted_trooper_fr.png", "size": "192x192", "prompt_hint": "2:1 isometric 2D game character sprite on transparent background, full-body crimson spiked iron hostile trooper facing front-right holding heavy dark rifle, glowing red eyes, bold dark ink outlines." },
+      { "file": "public/sprites/iso/units/iron_reaver_fr.png", "size": "192x192", "prompt_hint": "2:1 isometric 2D game character sprite on transparent background, full-body hulking crimson spiked melee berserker facing front-right holding serrated blade, bold dark ink outlines." },
+      { "file": "public/sprites/iso/units/sector_warden_fr.png", "size": "192x192", "prompt_hint": "2:1 isometric 2D game character sprite on transparent background, full-body elite crimson-and-gold armored commander facing front-right holding heavy twin autocannon, bold dark ink outlines." }
+    ],
+    "optional_back_right_variants": "Optionally generate *_br.png (facing back-right / North-East) for each unit to complete full 4-way isometric facing without awkward backwards aiming.",
+    "procedural_pixijs_isometric_vfx": [
+      "2:1 elliptical glowing unit rings & HP bars projected flat on floor",
+      "Floor-projected isometric waypoint lines, circular nodes, and arrival time labels",
+      "Floor-projected raycast overwatch vision cones clipped cleanly to wall tiles",
+      "Floating crisp white cover shield badges on occupied HALF_COVER blocks",
+      "Chest-height glowing bullet/laser tracers & star muzzle flashes",
+      "Glowing cyan sweeping crescent slash arc + dash afterimage trail for Brother Wojtas",
+      "Parabolic grenade throw arc + expanding isometric blast oval + floor scorch decal",
+      "Warm flickering additive radial light halos around wall braziers and cyan floor runes",
+      "Web Audio API synthesized tactical SFX (rifle bursts, blade swoosh, grenade boom, UI clicks)"
+    ]
+  },
+  "mvp_acceptance_criteria": [
+    "Loads directly into the 16:9 Isometric Obsidian Citadel raid screen visually matching docs/references/tactical_mockup_isometric_2d.jpg at 60 FPS.",
+    "Accurate mouse/touch isoToTile picking so clicking floor tiles, dragging waypoints, and aiming vision cones feels crisp and effortless.",
+    "Correct isometric z-depth sorting (units walk naturally behind front cover barricades and in front of back walls) with low cutaway foreground walls so nothing is obscured.",
+    "Clicking 'EXECUTE PLAN' resolves 5.0 seconds deterministically on the pure flat-2D engine and plays back the isometric firefight with tracers, cover blocks, grenades, and Brother Wojtas's cyan Aura Cleave.",
+    "Includes 0.5x slow-mo, Replay Last Turn, and a 100x headless bot balance test script."
+  ]
+}

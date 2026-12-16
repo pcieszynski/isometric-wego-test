@@ -1,0 +1,10 @@
+.git
+.gitignore
+node_modules/
+dist/
+docs/
+scripts/
+*.log
+ar-cleanup-policy.json
+gcs-lifecycle.json
+README.md

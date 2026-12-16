@@ -1,0 +1,68 @@
+@import "tailwindcss";
+
+@layer base {
+  html,
+  body,
+  #root {
+    width: 100%;
+    height: 100%;
+    margin: 0;
+    padding: 0;
+    background-color: #080b10;
+    color: #e2e8f0;
+    font-family: 'Inter', system-ui, -apple-system, sans-serif;
+    overflow: hidden;
+  }
+}
+
+.font-display {
+  font-family: 'Cinzel', Georgia, serif;
+}
+
+.font-mono-tac {
+  font-family: 'JetBrains Mono', ui-monospace, monospace;
+}
+
+/* Slate-and-brass gothic panel matching tactical_mockup_isometric_2d.jpg (zero heavy backdrop blur) */
+.hud-panel {
+  background: linear-gradient(180deg, rgba(18, 25, 35, 0.94) 0%, rgba(11, 16, 23, 0.96) 100%);
+  border: 1px solid #8a7244;
+  box-shadow:
+    inset 0 0 0 1px rgba(212, 180, 108, 0.16),
+    0 8px 24px rgba(0, 0, 0, 0.65);
+}
+
+.hud-btn {
+  background: linear-gradient(180deg, #1b2432 0%, #121822 100%);
+  border: 1px solid #4d5a6d;
+  transition: border-color 120ms ease, background 120ms ease, transform 80ms ease;
+}
+
+.hud-btn:hover:not(:disabled) {
+  border-color: #b59555;
+  background: linear-gradient(180deg, #243042 0%, #17202e 100%);
+}
+
+.hud-btn-active {
+  background: linear-gradient(180deg, #27374b 0%, #172333 100%);
+  border: 1px solid #d4b26a;
+  box-shadow: inset 0 0 12px rgba(212, 178, 106, 0.22);
+}
+
+.execute-cta {
+  background: linear-gradient(180deg, #745d32 0%, #4e3d1f 55%, #3c2e16 100%);
+  border: 1.5px solid #d7b76e;
+  box-shadow:
+    inset 0 1px 0 rgba(254, 243, 199, 0.35),
+    0 0 18px rgba(180, 142, 68, 0.35);
+  clip-path: polygon(10px 0%, calc(100% - 10px) 0%, 100% 50%, calc(100% - 10px) 100%, 10px 100%, 0% 50%);
+  transition: filter 120ms ease, transform 80ms ease;
+}
+
+.execute-cta:hover:not(:disabled) {
+  filter: brightness(1.16);
+}
+
+.execute-cta:active:not(:disabled) {
+  transform: scale(0.98);
+}
